@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -35,8 +36,8 @@ Item {
   // the helper bounds and cleans every cover before Qt decodes it.
   readonly property string coverSource: root.service ? String(root.service.artSource || "") : ""
 
-  readonly property color foreground: bar ? bar.barForeground : Color.popups.text
-  readonly property color chordColor: Color.accent
+  readonly property color foreground: bar ? bar.barForeground : Commons.Color.popups.text
+  readonly property color chordColor: Commons.Color.accent
   readonly property color subtle: Qt.rgba(foreground.r, foreground.g, foreground.b, 0.55)
 
   // Reading preferences outlive the popup, and there is no shell API to write
@@ -322,7 +323,7 @@ Item {
           iconText: root.expanded ? "\u{F0294}" : "\u{F0293}"
           tooltipText: root.expanded ? "Back to the compact reader"
                                      : "Give the tab more room"
-          foreground: root.expanded ? Color.accent : root.foreground
+          foreground: root.expanded ? Commons.Color.accent : root.foreground
           onClicked: root.setExpanded(!root.expanded)
         }
 
@@ -361,7 +362,7 @@ Item {
       iconText: "\u{F0771}"
       tooltipText: "Opens the official tab in your browser, where your Ultimate Guitar session lives"
       foreground: root.foreground
-      accent: Color.accent
+      accent: Commons.Color.accent
       bordered: true
       onClicked: if (root.service) root.service.openOfficial()
     }
@@ -442,7 +443,7 @@ Item {
           anchors.verticalCenter: parent.verticalCenter
           iconText: root.autoScroll ? "\u{F03E4}" : "\u{F040A}"
           tooltipText: root.autoScroll ? "Pause auto-scroll" : "Auto-scroll while you play"
-          foreground: root.autoScroll ? Color.accent : root.foreground
+          foreground: root.autoScroll ? Commons.Color.accent : root.foreground
           onClicked: root.autoScroll = !root.autoScroll
         }
 
@@ -473,7 +474,7 @@ Item {
           tooltipText: root.fontSizeAuto
             ? "Text size follows the panel"
             : "Let the text size follow the panel again"
-          foreground: root.fontSizeAuto ? Color.accent : root.foreground
+          foreground: root.fontSizeAuto ? Commons.Color.accent : root.foreground
           onClicked: root.useAutoFontSize()
         }
 

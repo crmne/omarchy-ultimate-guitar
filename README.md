@@ -128,7 +128,7 @@ Matching, ranking, and rendering live in `Model.js` as pure functions, and the
 fetch and album-art helpers have their own tests:
 
 ```bash
-node --test tests/model.test.js tests/artwork.test.js
+node --test tests/*.test.js
 python3 -m unittest discover -s tests
 ```
 

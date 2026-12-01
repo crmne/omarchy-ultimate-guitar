@@ -94,7 +94,7 @@ existing behavior unless the task explicitly changes it.
 Run the complete local suite:
 
 ```bash
-node --test tests/model.test.js
+node --test tests/*.test.js
 python3 -m unittest discover -s tests
 python3 -m py_compile bin/ug-tabs
 qmllint BarWidget.qml Service.qml TabView.qml
