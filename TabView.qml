@@ -108,9 +108,23 @@ Item {
     return maxPanelHeight > 0 ? Math.min(maxPanelHeight, wanted) : wanted
   }
 
+  // The fixed-width face tab text is drawn in, resolved outside Quickshell
+  // (see Model.monospaceFamily): the alias by name can come back proportional
+  // here, and then no column lines up.
+  property string monospaceFamily: Model.MONOSPACE_ALIAS
+  Process {
+    command: Model.monospaceCommand()
+    running: true
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: root.monospaceFamily = Model.monospaceFamily(text)
+    }
+  }
+
   FontMetrics {
     id: lineFont
-    font.family: "monospace"
+    font.family: root.monospaceFamily
+    font.features: Model.TAB_FONT_FEATURES
     font.pixelSize: root.fontSize
   }
 
@@ -123,7 +137,8 @@ Item {
 
   TextMetrics {
     id: lineMetrics
-    font.family: "monospace"
+    font.family: root.monospaceFamily
+    font.features: Model.TAB_FONT_FEATURES
     font.pixelSize: root.fontSize
     text: root.widestLine
   }
@@ -572,7 +587,8 @@ Item {
       text: modelData.text
       textFormat: modelData.rich ? Text.RichText : Text.PlainText
       color: root.foreground
-      font.family: "monospace"
+      font.family: root.monospaceFamily
+      font.features: Model.TAB_FONT_FEATURES
       font.pixelSize: root.fontSize
       verticalAlignment: Text.AlignVCenter
     }

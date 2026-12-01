@@ -277,6 +277,28 @@ function tabLines(content, chordColor) {
   return lines
 }
 
+// Tabs only line up in a fixed-width face. Asking Qt for the "monospace"
+// alias is not enough: fontconfig rules may match on the program name and hand
+// Quickshell a proportional face for it (a shell font set that way is a
+// legitimate setup). fc-match is its own program, so it resolves the alias as
+// every terminal does, and the reader asks Qt for that family by name.
+var MONOSPACE_ALIAS = "monospace"
+
+function monospaceCommand() {
+  return ["fc-match", "-f", "%{family[0]}", MONOSPACE_ALIAS]
+}
+
+// Programming fonts join "-|" and "|-" into single arrows, which turns a
+// tab's bar lines into symbols that are not in it. Drawn as typed instead.
+var TAB_FONT_FEATURES = { calt: 0, liga: 0, dlig: 0 }
+
+// fc-match's answer, or the alias when it printed nothing usable.
+function monospaceFamily(output) {
+  var family = String(output === undefined || output === null ? "" : output).trim()
+  if (!family || family.length > 128 || /[\u0000-\u001f\u007f,]/.test(family)) return MONOSPACE_ALIAS
+  return family
+}
+
 // The widest line decides how far the reader can pan sideways. Tabs are
 // monospaced, so the longest line is also the widest one.
 function longestLine(content) {
@@ -419,6 +441,10 @@ if (typeof module !== "undefined") {
     plainTab: plainTab,
     tabLines: tabLines,
     longestLine: longestLine,
+    MONOSPACE_ALIAS: MONOSPACE_ALIAS,
+    monospaceCommand: monospaceCommand,
+    monospaceFamily: monospaceFamily,
+    TAB_FONT_FEATURES: TAB_FONT_FEATURES,
     searchPageUrl: searchPageUrl,
     HELPER_ENV: HELPER_ENV,
     stateAfterTrackChange: stateAfterTrackChange,
