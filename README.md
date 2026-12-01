@@ -11,10 +11,10 @@ https://github.com/user-attachments/assets/5707ef71-4145-4ad7-be4e-b41d56e6759e
 
 Music in the film: "What Child Is This? (Greensleeves)", played by Derek K. Miller, [CC BY 2.5 Canada](https://creativecommons.org/licenses/by/2.5/ca/).
 
-![The expanded tab reader, and the compact reader with its instrument picker open](preview.png)
+![The guitar icon in the Omarchy bar with the tab reader open beneath it, showing an invented song and tab](preview.png)
 
-The screenshots show the actual reader with a made-up song: the artist, the
-title, the tab and the cover are invented for them.
+The screenshot shows the actual widget and reader with a made-up song: the
+artist, the title, the tab and the cover are invented for it.
 
 `guitar icon` · `song + artist` · `instrument picker` · `version switcher` · `auto-scroll` · `text size`
 
@@ -187,15 +187,16 @@ same check into the same cache once they are regular files within 16 MiB, so
 Qt only ever opens the helper's own copy, never the player's path. Anything
 else, including GIF, WebP and larger pictures, shows no cover.
 
-`preview.png` is captured by `tools/capture/capture.py`, offscreen and on the
-GPU: it copies the production QML into a temporary host with its own home,
+`preview.png` is rendered by `tools/capture/render-preview.py` from the
+production QML, on a made-up desktop: a stock theme's wallpaper under a
+stand-in for the Omarchy bar, with the widget in it and the reader open. It
 feeds the service a fixture player and tab (`tools/capture/fixtures.json`,
 `tools/capture/cover.svg`) through its real handlers, and never reads a media
-player or touches the network. Run it with `python3 -B tools/capture/capture.py`
-under an exclusive GPU lock; it refuses a software-rendered capture. It also
-runs the production helper command through Quickshell against a stand-in
-helper and checks that the query arrives in the environment and on no
-command line.
+player or touches the network. It needs a running Wayland session, since the
+desktop is shown for a few seconds as a layer-shell surface that never takes
+the keyboard, and it fails on any QML error. It also runs the production
+helper command through Quickshell against a stand-in helper and checks that
+the query arrives in the environment and on no command line.
 
 Responses are cached under `~/.cache/omarchy/ultimate-guitar` -- searches for
 six hours, tabs for a week. Pass `--no-cache` to bypass it. The cache directory

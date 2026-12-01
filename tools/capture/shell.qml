@@ -1,226 +1,232 @@
-// Isolated screenshot host. Production plugin QML and theme, invented track.
-// The copied Service has its MPRIS source and helper runs removed (see
-// capture.py); a fixture player and tab are fed through its real handlers.
+//@ pragma OmarchyLoadPatch
+// Renders the plugin on a made-up desktop for the README and marketplace
+// images. The desktop is a full-screen layer holding the theme's wallpaper
+// and a stand-in for the Omarchy bar, with the production widget in it; the
+// reader opens beneath it, as a popup of that window, as on a real bar.
+//
+// The production BarWidget, TabView, Service and Model are copied next to
+// this file by render-preview.py, which removes only the plumbing: the
+// service's MPRIS source becomes a list this host fills with an invented
+// player, and its helper runs are removed, so nothing is ever fetched. The
+// invented tab goes in through the service's real handler.
+//
+// The pragma loads the plugin as Omarchy's shell does.
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
+import Quickshell.Wayland
 import qs.Commons
 import qs.Commons as Commons
 
 ShellRoot {
-  id: host
+  id: shell
+
+  readonly property string plugin: "file://" + Quickshell.env("UG_PREVIEW_PLUGIN")
+  readonly property string outDir: Quickshell.env("UG_PREVIEW_OUT")
+  readonly property string wallpaper: Quickshell.env("UG_PREVIEW_WALLPAPER") || ""
   property var fixtures: null
-  Component.onCompleted: Style.cornerRadius = 10
+
   FileView {
-    path: Quickshell.env("UG_CAPTURE_FIXTURES")
-    onLoaded: host.fixtures = JSON.parse(text())
+    path: Quickshell.env("UG_PREVIEW_FIXTURES")
+    onLoaded: shell.fixtures = JSON.parse(text())
   }
-  readonly property string plugin: "file://" + Quickshell.env("UG_CAPTURE_PLUGIN")
-  Loader { id: service; source: host.plugin + "/Service.qml" }
-  Loader { id: probe; source: host.plugin + "/Probe.qml" }
+
+  Loader { id: service; source: shell.plugin + "/Service.qml" }
+  Loader { id: probe; source: shell.plugin + "/Probe.qml" }
+
+  // ---- Stand-in for the bar the widget sits in.
   QtObject {
-    id: bar
+    id: fakeBar
     property string position: "top"
-    property real barSize: 26
     property bool vertical: false
-    property bool foregroundAnimationEnabled: false
-    property color urgent: Commons.Color.urgent
+    property int barSize: Style.bar.sizeHorizontal
+    property var activePopout: null
+    property var clickTargets: []
     property color barForeground: Commons.Color.bar.text
     property color foreground: Commons.Color.bar.text
     property color background: Commons.Color.bar.background
+    property color urgent: Commons.Color.urgent
+    property bool foregroundAnimationEnabled: false
+    property bool transparent: false
     property string fontFamily: Style.font.family
-    property var activePopout: null
-    property var shell: QtObject { function serviceFor(name) { return service.item } }
+    property var shell: QtObject {
+      property var barConfig: null
+      property var pluginRegistry: null
+      function serviceFor(id) { return service.item }
+      function updateEntryInline(id, entry) { return true }
+    }
+    function run(command) {}
     function requestPopout(key) { activePopout = key }
     function releasePopout(key) { if (activePopout === key) activePopout = null }
+    function targetBelongsToWindow(target, window) { return false }
+    function switchPanelFrom(item, direction) { return false }
+    function setCenterHoverRevealSuppressed(value) {}
     function showTooltip(item, text) {}
     function hideTooltip(item) {}
   }
-  FloatingWindow {
-    implicitWidth: 1400; implicitHeight: 30
-    color: "transparent"
-    Loader {
-      id: widget
-      x: 1100; y: 2
-      active: !!service.item
-      source: host.plugin + "/BarWidget.qml"
-      onLoaded: {
-        item.bar = bar
-        item.settings = { hideWhenIdle: false, panelWidthPercent: 50, panelHeightPercent: 100 }
+
+  // A glyph in the bar, drawn the way Omarchy's status icons are.
+  component BarGlyph: Text {
+    property bool dim: false
+    width: Style.bar.iconSlot
+    height: fakeBar.barSize
+    horizontalAlignment: Text.AlignHCenter
+    verticalAlignment: Text.AlignVCenter
+    color: Commons.Color.bar.text
+    opacity: dim ? 0.5 : 1
+    font.family: Style.font.family
+    font.pixelSize: Style.bar.iconFont
+  }
+
+  // A layer-shell surface, so nothing on the desktop is retiled, and one
+  // that never takes the keyboard.
+  PanelWindow {
+    id: desktop
+    anchors { top: true; left: true; right: true; bottom: true }
+    exclusionMode: ExclusionMode.Ignore
+    color: Commons.Color.background
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    WlrLayershell.namespace: "ultimate-guitar-preview"
+
+    Item {
+      id: desktopContent
+      anchors.fill: parent
+
+      Image {
+        anchors.fill: parent
+        source: shell.wallpaper ? "file://" + shell.wallpaper : ""
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: false
+        smooth: true
+        mipmap: true
+      }
+
+      Rectangle {
+        id: barStrip
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: fakeBar.barSize
+        color: Commons.Color.bar.background
+
+        Row {
+          anchors { left: parent.left; leftMargin: Style.space(4); verticalCenter: parent.verticalCenter }
+          BarGlyph { text: "\ue900"; font.family: "omarchy" }
+          Repeater {
+            model: 5
+            BarGlyph {
+              required property int index
+              width: Style.space(20)
+              text: index === 0 ? "\u{F14FB}" : String(index + 1)
+              dim: index > 2
+            }
+          }
+        }
+
+        Text {
+          anchors.centerIn: parent
+          text: "Tuesday 14:32"
+          color: Commons.Color.bar.text
+          font.family: Style.font.family
+          font.pixelSize: Style.font.body
+        }
+
+        Row {
+          anchors { right: parent.right; rightMargin: Style.space(4); top: parent.top; bottom: parent.bottom }
+          spacing: Style.space(6)
+
+          Loader {
+            id: widget
+            height: parent.height
+            width: item ? item.implicitWidth : 0
+            active: !!service.item
+            source: shell.plugin + "/BarWidget.qml"
+            onLoaded: {
+              item.settings = { hideWhenIdle: true, panelWidthPercent: 50, panelHeightPercent: 100 }
+              item.bar = fakeBar
+            }
+          }
+
+          Row {
+            height: parent.height
+            BarGlyph { text: "\u{F00AF}" }
+            BarGlyph { text: "\u{F057E}" }
+            BarGlyph { text: "\u{F05A9}" }
+          }
+        }
       }
     }
   }
 
   function popup() {
     var data = widget.item ? widget.item.data : []
-    for (var i = 0; i < data.length; i++) {
-      if (data[i] && data[i].captureCard !== undefined) return data[i]
-    }
+    for (var i = 0; i < data.length; i++)
+      if (data[i] && data[i].triggerMode !== undefined) return data[i]
     return null
   }
-  function reader() { var p = popup(); return p ? p.captureContent : null }
-  function pickers() {
-    var r = reader()
-    var found = {}
-    function walk(item) {
-      if (!item) return
-      if (item.label === "Version" && item.options !== undefined) found.version = item
-      if (item.label === "Instrument" && item.options !== undefined) found.instrument = item
-      for (var i = 0; i < item.children.length; i++) walk(item.children[i])
-    }
-    walk(r)
-    return found
+  function cardItem() {
+    var p = popup()
+    var card = p && p.contentItem.length ? p.contentItem[0] : null
+    while (card && card.borderSpec === undefined) card = card.parent
+    return card
   }
 
-  // The dropdown's list lives in the window's popup layer, outside the card,
-  // so it is grabbed on its own and put back at the offset it was drawn at.
-  function dropdownPopup(dropdown) {
-    var found = null
-    function walk(object) {
-      if (!object || found) return
-      if (object.opened !== undefined && object.contentItem !== undefined && object.background !== undefined) {
-        found = object
-        return
-      }
-      var data = object.data
-      if (!data) return
-      for (var i = 0; i < data.length; i++) walk(data[i])
-    }
-    walk(dropdown)
-    return found
+  // Grabs come out at the window's device scale, so as sharp as the screen.
+  function grab(item, name, next) {
+    item.grabToImage(function (result) {
+      result.saveToFile(shell.outDir + "/" + name + ".png")
+      next()
+    })
   }
-  property var instrumentsOffset: ({ x: 0, y: 0, width: 0, height: 0 })
 
-  FloatingWindow {
-    id: assembly
-    implicitWidth: Math.max(1, host.instrumentsOffset.width)
-    implicitHeight: Math.max(1, host.instrumentsOffset.height)
-    visible: false
-    color: "transparent"
-    Item {
-      id: instrumentsShot
-      width: host.instrumentsOffset.width; height: host.instrumentsOffset.height
-      Image {
-        anchors.fill: parent
-        source: assembly.visible ? Quickshell.env("UG_CAPTURE_OUTPUT") + "/instruments-card.png" : ""
-      }
-      Image {
-        x: host.instrumentsOffset.x; y: host.instrumentsOffset.y
-        width: host.instrumentsOffset.popupWidth; height: host.instrumentsOffset.popupHeight
-        source: assembly.visible ? Quickshell.env("UG_CAPTURE_OUTPUT") + "/instruments-list.png" : ""
-      }
+  // The production helper invocation, run by Quickshell's Process against a
+  // stand-in helper that reports what reached it; render-preview.py checks it.
+  function startProbe() { probe.item.start(Quickshell.env("UG_PREVIEW_PROBE")) }
+  Connections {
+    target: probe.item
+    function onOutputChanged() {
+      if (probe.item.output) console.log("UG-PROBE " + probe.item.output.trim())
     }
   }
 
-  FloatingWindow {
-    id: preview
-    implicitWidth: 2560; implicitHeight: 1600
-    visible: false
-    color: "#090503"
-    Item {
-      id: composition
-      width: 2560; height: 1600
-      Image {
-        anchors.fill: parent
-        source: Quickshell.env("UG_CAPTURE_WALLPAPER")
-        fillMode: Image.PreserveAspectCrop
-        layer.enabled: true
-        layer.effect: MultiEffect { blurEnabled: true; blurMax: 16; blur: 0.7 }
-      }
-      Rectangle { anchors.fill: parent; color: "#a6000000" }
-      // The marketplace card shows only a strip from the middle, about 2.7
-      // times as wide as it is tall, and websites crop to 16:9. So the readers
-      // are shown at about their captured size and run off the edges, with the
-      // song, the pickers and the first bars of the tab in the middle.
-      Image {
-        id: expandedShot
-        x: 110; y: 336; width: 1540; height: 1892
-        source: preview.visible ? Quickshell.env("UG_CAPTURE_OUTPUT") + "/expanded.png" : ""
-        fillMode: Image.PreserveAspectFit
-        layer.enabled: true
-        layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.8; shadowOpacity: 0.6; shadowVerticalOffset: 20 }
-      }
-      Image {
-        x: 1360; y: 450; width: 1232; height: 1302
-        source: preview.visible ? Quickshell.env("UG_CAPTURE_OUTPUT") + "/instruments.png" : ""
-        fillMode: Image.PreserveAspectFit
-        layer.enabled: true
-        layer.effect: MultiEffect { shadowEnabled: true; shadowBlur: 0.8; shadowOpacity: 0.6; shadowVerticalOffset: 20 }
-      }
-    }
-  }
-
-  IpcHandler {
-    target: "capture"
-    function ready(): bool { return !!probe.item && !!service.item && !!widget.item && !!host.fixtures }
-    function play(): string {
-      var player = Object.assign({ isPlaying: true, playbackState: 1, dbusName: "org.mpris.MediaPlayer2.fixture",
-        trackArtUrl: "file://" + Quickshell.env("UG_CAPTURE_COVER") }, host.fixtures.player)
-      service.item.players = [player]
-      return JSON.stringify(service.item.statusObject())
-    }
-    function loadTab(): string {
+  property int step: 0
+  function next() {
+    step++
+    if (step === 1) {
+      if (!service.item || !widget.item || !shell.fixtures || !probe.item) { step--; wait.restart(); return }
+      // Clicking outside a real reader closes it through Hyprland's focus
+      // grab; here nobody clicks, and the preview must not take the input.
+      shell.popup().triggerMode = "hover"
+      shell.startProbe()
+      service.item.players = [Object.assign({ isPlaying: true, playbackState: 1,
+        dbusName: "org.mpris.MediaPlayer2.fixture",
+        trackArtUrl: "file://" + Quickshell.env("UG_PREVIEW_COVER") }, shell.fixtures.player)]
+      // Past the service's debounce, which would restart a lookup.
+      wait.interval = 1500
+      wait.restart()
+    } else if (step === 2) {
       var s = service.item
+      widget.item.popupOpen = true
       s.tabSerial = s.serial
-      s.handleTab(JSON.stringify({ ok: true, tab: host.fixtures.tab }))
-      widget.item.popupOpen = true
-      return JSON.stringify(s.statusObject())
-    }
-    function openInstruments(): string {
-      var p = host.pickers()
-      if (!p.instrument) return "no instrument picker"
-      p.instrument.open()
-      return "ok"
-    }
-    function closeDropdown(): void {
-      host.pickers().instrument.close()
-    }
-    // An offscreen window keeps the size it was first shown at, so after the
-    // reader is expanded (which it saves, as it does for a user) the widget is
-    // made again and opens expanded.
-    function expand(): void {
-      host.reader().setExpanded(true)
-      widget.item.popupOpen = false
-    }
-    function reload(): void {
-      widget.active = false
-      Qt.callLater(function () { widget.active = true })
-    }
-    function reopen(): bool {
-      if (!widget.item || !host.reader()) return false
-      widget.item.popupOpen = true
-      return host.reader().expanded
-    }
-    function geometry(): string {
-      var p = host.popup()
-      return JSON.stringify({ screenW: p.screenW, contentWidth: p.contentWidth, contentHeight: p.contentHeight,
-        width: p.width, height: p.height, card: [p.captureCard.width, p.captureCard.height] })
-    }
-    function grab(path: string): string {
-      var p = host.popup()
-      if (!p) return "No popup"
-      return p.captureCard.grabToImage(result => result.saveToFile(path)) ? "ok" : "Capture failed"
-    }
-    function grabInstrumentList(path: string): string {
-      var card = host.popup().captureCard
-      var list = host.dropdownPopup(host.pickers().instrument)
-      if (!list || !list.opened) return "dropdown not open"
-      var item = list.contentItem.parent
-      var at = item.mapToItem(card, 0, 0)
-      host.instrumentsOffset = { x: at.x, y: at.y, width: card.width, height: card.height,
-                              popupWidth: item.width, popupHeight: item.height }
-      return item.grabToImage(result => result.saveToFile(path)) ? JSON.stringify(host.instrumentsOffset) : "Capture failed"
-    }
-    function assembleInstruments(): void { assembly.visible = true }
-    function grabInstruments(path: string): bool {
-      return instrumentsShot.grabToImage(result => result.saveToFile(path))
-    }
-    function startProbe(helper: string): string { return probe.item.start(helper) }
-    function probeResult(): string { return probe.item.output }
-    function preparePreview(): void { preview.visible = true }
-    function grabPreview(path: string): bool {
-      return composition.grabToImage(result => result.saveToFile(path), Qt.size(1280, 800))
+      s.handleTab(JSON.stringify({ ok: true, tab: shell.fixtures.tab }))
+      wait.interval = 1500
+      wait.restart()
+    } else if (step === 3) {
+      var card = shell.cardItem()
+      var status = service.item.statusObject()
+      console.log("UG-STATE " + JSON.stringify(status))
+      if (!card) { console.log("UG-ERROR no reader card"); Qt.quit(); return }
+      // The card fills a popup placed at its anchor rectangle, in the
+      // desktop window's coordinates; a popup knows no global position.
+      var p = shell.popup()
+      console.log("UG-GEOMETRY " + JSON.stringify({
+        card: { x: p.anchor.rect.x, y: p.anchor.rect.y, width: card.width, height: card.height },
+        desktop: { width: desktop.width, height: desktop.height }, bar: { height: barStrip.height }
+      }))
+      shell.grab(desktopContent, "desktop", function () {
+        shell.grab(card, "card", function () { widget.item.popupOpen = false; Qt.quit() })
+      })
     }
   }
+
+  Timer { id: wait; interval: 1200; running: true; onTriggered: shell.next() }
 }
