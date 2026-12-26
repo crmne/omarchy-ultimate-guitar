@@ -3,12 +3,16 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Mpris
 import "Model.js" as Model
+import "Bridge.js" as Bridge
 
 // Watches MPRIS for the current track and keeps one matching Ultimate Guitar
 // tab loaded for it. Lives in the service plugin so a lookup happens once per
 // song no matter how many monitors show the bar widget.
 Item {
   id: root
+
+  Component.onCompleted: Bridge.publish(root)
+  Component.onDestruction: Bridge.clear(root)
 
   // Which instrument the reader is pointed at. Owned by the panel, which
   // persists it; the bar widget seeds it from settings at startup.
